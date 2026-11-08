@@ -40,13 +40,13 @@ void sgd(float *params, const float *grads, float lr, int size, int M);
 void sgd_update_layer(DenseLayer *layer, float lr, int M);
 
 // --- Core Matrix Math ---
-int *create_matrix(int rows, int cols);
+float *create_matrix(int rows, int cols);
 void free_matrix(int *matrix);
-int *matrix_add(const int *A, int rows_A, int cols_A, const int *B, int rows_B, int cols_B);
-int *matrix_sub(const int *A, int rows_A, int cols_A, const int *B, int rows_B, int cols_B);
-int *matrix_scalar(const int *array, int rows, int cols, int scalar);
-int *matrix_transpose(const int *Array, int rows, int cols);
-int *matrix_multiply(const int *A, int rows_A, int cols_A, const int *B, int rows_B, int cols_B);
-int *matrix_bias(const int *M, int rows, int cols, const int *B);
+float *matrix_add(const int *A, int rows_A, int cols_A, const int *B, int rows_B, int cols_B);
+float *matrix_sub(const int *A, int rows_A, int cols_A, const int *B, int rows_B, int cols_B);
+float *matrix_scalar(const int *array, int rows, int cols, int scalar);
+float *matrix_transpose(const int *Array, int rows, int cols);
+float *matrix_multiply(const int *A, int rows_A, int cols_A, const int *B, int rows_B, int cols_B);
+float *matrix_bias(const int *M, int rows, int cols, const int *B);
 
 #endif
