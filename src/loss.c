@@ -47,7 +47,6 @@ float cross_entropy_loss(const float *y_pred, const float *y_true, float *d_out,
         {
             int idx = i * num_classes + j;
             tot_loss -= y_true[idx] * logf(y_pred[idx] + 1e-7);
-            d_out[idx] = y_pred[idx] - y_true[idx];
             if (d_out != NULL)
             {
                 d_out[idx] = y_pred[idx] - y_true[idx];

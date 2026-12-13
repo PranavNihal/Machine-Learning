@@ -187,3 +187,9 @@ void weight_init(DenseLayer *layer)
         layer->weights[i] = normalized * limit;
     }
 }
+/*
+here the weight_init is extremely important, it makes sure we have a random initializtion of 
+weights so that our end results are not the same, he we use the HE - Uniform initialization
+which is used for ReLU activations, we get root(6/k) from the HE variance. There are also other 
+initializtions for other activation functions
+*/

@@ -2,6 +2,18 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "matrix.h"
+// As we can see, this is the machine learning operations file,
+/*
+Hello, so basically this is where all the machine learning operations in my libarary come in
+create_matrix: creates the matrix :)
+free_matrix: frees the matrix [who knew]
+matrix_scalar: does scalar matrix multiplication
+matrix_add: adds two matrices together
+matrix_sub: subtracts two matrices
+matrix_transpose: finds the transpose of a matrix
+matrix_multiply: multiplies the matrixes
+matrix_bias: adds a bias to the individual elements of the matrix
+*/
 
 float *create_matrix(int rows, int cols)
 {
