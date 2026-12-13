@@ -1,0 +1,145 @@
+\documentclass[10pt]{article}
+\usepackage[margin=0.72in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{titlesec}
+\usepackage{float}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4.5pt}
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.12}
+
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.5em}{}
+\titlespacing{\section}{0pt}{8pt}{3pt}
+\titleformat{\subsection}{\normalsize\bfseries}{}{0em}{}
+\titlespacing{\subsection}{0pt}{6pt}{2pt}
+
+\lstset{
+    basicstyle=\ttfamily\footnotesize,
+    breaklines=true,
+    frame=single,
+    rulecolor=\color{black!25},
+    backgroundcolor=\color{black!3},
+    columns=fullflexible,
+    xleftmargin=2pt,
+    xrightmargin=2pt
+}
+
+\title{\textbf{Systems \& ML Engineering Benchmark Report}\\[0.2em]\large C11 Dense-Layer Engine on Intel Core Ultra 9 185H}
+\author{Pranav Nihal (\texttt{CIEL})}
+\date{13 December 2026}
+
+\begin{document}
+\maketitle
+\vspace{-1.4em}
+
+\section{Abstract}
+This technical note measures a zero-dependency C11 CPU training engine against a PyTorch CPU baseline and identifies the implementation costs that dominate its workload. A small MLP passes an FP32 parity check against PyTorch with maximum weight error $1.49 \times 10^{-8}$. Flat contiguous elementwise kernels reach 87.96 GB/s for SGD updates, while the end-to-end C workload takes 24.990 ms per step. Dense matrix products account for about 97\% of that time; loop order and strided weight access, rather than the activation or optimizer path, are the principal optimization target.
+
+\section{System Architecture \& Memory Model}
+The public interface in \texttt{include/matrix.h} represents a dense layer as \texttt{DenseLayer}: feature counts plus flat \texttt{float*} arrays for weights, biases, and their gradients. Matrices use row-major indexing (\texttt{row * cols + col}), avoiding \texttt{float**} row-pointer indirection. The benchmark allocates layer parameters and activation/gradient buffers before the training loop; the loop reuses these buffers without per-step allocations. This is a property of the benchmark driver and kernels together, not every helper (\texttt{matrix\_multiply}, for example, allocates a result).
+
+The forward dense loop is \texttt{i -> j -> k}; for fixed output column \texttt{j}, weight reads advance by \texttt{N}. The backward input-gradient loop is \texttt{i -> k -> j}, making its innermost weight and upstream-gradient accesses contiguous. Softmax subtracts each row maximum before \texttt{expf}. Cross-entropy optionally writes \texttt{y\_pred - y\_true} into its gradient buffer, providing the fused softmax/cross-entropy gradient used in the benchmark. \texttt{weight\_init} samples uniformly within $[-\sqrt{6/\mathrm{fan\_in}}, +\sqrt{6/\mathrm{fan\_in}}]$.
+
+\begin{lstlisting}[language=C,caption={Exact forward\_pass loop from src/dense.c}]
+for (int i = 0; i < M; i++)
+{
+    for (int j = 0; j < layer->out_features; j++)
+    {
+        float sum = layer->biases[j];
+        for (int k = 0; k < layer->in_features; k++)
+        {
+            sum += (X[i * layer->in_features + k]) * layer->weights[k * layer->out_features + j];
+        }
+        out[i * layer->out_features + j] = sum;
+    }
+}
+\end{lstlisting}
+
+\section{Experimental Methodology \& Numerical Verification}
+Timing relies on \texttt{QueryPerformanceCounter}, warm-up iterations, and median statistics; the end-to-end harnesses also report P95 latency over 1,000 measured steps following 50 warm-up steps.
+
+\begin{table}[H]\centering\small
+\begin{tabularx}{\linewidth}{@{}lX@{}}\toprule
+\textbf{Component} & \textbf{Specification} \\\midrule
+Processor & Intel Core Ultra 9 185H (16 physical cores / 22 logical threads, 2.50 GHz base) \\
+Cache Hierarchy & 18 MB L2 Cache (18,432 KB), 24 MB Shared L3 Cache (24,576 KB) \\
+Memory & 24 GB DDR5-5600 (8 GB + 16 GB asymmetric dual-channel @ 5600 MT/s) \\
+Operating System & Windows 11 (\texttt{x86\_64}) \\
+Compiler & GCC 15.2.0 (MSYS2 Rev8), C11 standard \\
+Baseline Reference & PyTorch FP32 (OpenBLAS / oneDNN CPU backend) \\
+\bottomrule\end{tabularx}
+\caption{Testbed hardware and software specification.}
+\end{table}
+
+Before timing, numerical parity was validated on a batch-8, $16 \to 32 \to 4$ MLP update at learning rate $0.05$:
+
+\begin{table}[H]\centering\small
+\begin{tabular}{@{}lrrr@{}}\toprule
+\textbf{Metric / Tensor} & \textbf{C11 Engine} & \textbf{PyTorch FP32} & \textbf{Max Abs Diff} \\\midrule
+Cross-Entropy Loss & 1.340424 & 1.340425 & $3.58 \times 10^{-7}$ \\
+Layer 1 Weights ($W_1$) & --- & --- & $1.49 \times 10^{-8}$ \\
+Layer 1 Biases ($B_1$) & --- & --- & $0.00 \times 10^{0}$ \\
+Layer 2 Weights ($W_2$) & --- & --- & $1.49 \times 10^{-8}$ \\
+Layer 2 Biases ($B_2$) & --- & --- & $0.00 \times 10^{0}$ \\
+\bottomrule\end{tabular}
+\caption{Numerical sanity gate against PyTorch FP32.}
+\end{table}
+
+\section{Kernel Microbenchmarks \& Roofline Analysis}
+Across 1,048,576-float buffers (4 MB each), \texttt{-O3 -march=native} turns simple contiguous ReLU and SGD loops into high-throughput kernels: 61.30 and 87.96 GB/s, respectively (11.9$\times$ and 24.2$\times$ faster than \texttt{-O0}). These effective rates reflect the benchmark's read/write byte accounting and can be served by cache as well as DRAM; they are not direct measurements of sustained DDR bandwidth. Kernels dominated by scalar \texttt{expf} calls remain slower: sigmoid reaches 3.25 GB/s and softmax 2.43 GB/s despite compiler optimization.
+
+\begin{table}[H]\centering\small
+\begin{tabular}{@{}lrrrr@{}}\toprule
+\textbf{Kernel (1M floats)} & \textbf{\texttt{-O0} (ms)} & \textbf{\texttt{-O3} (ms)} & \textbf{\texttt{-O3} Effective BW} & \textbf{Speedup} \\\midrule
+\texttt{relu\_forward} & 1.634 & 0.137 & 61.30 GB/s & 11.9$\times$ \\
+\texttt{sigmoid\_forward} & 5.259 & 2.582 & 3.25 GB/s & 2.0$\times$ \\
+\texttt{softmax\_forward} & 9.743 & 3.456 & 2.43 GB/s & 2.8$\times$ \\
+\texttt{sgd\_update} & 3.460 & 0.143 & 87.96 GB/s & 24.2$\times$ \\
+\bottomrule\end{tabular}
+\caption{Memory-oriented kernels at \texttt{-O0} vs. \texttt{-O3 -march=native}.}
+\end{table}
+
+\subsection*{Dense-Layer Throughput and Memory-Stride Behavior}
+Forward dense throughput drops from 5.73 GFLOPS at 16 KB weights (\texttt{64x64x64}) to 2.51 GFLOPS at 128 KB (\texttt{64x256x128})---a 56\% reduction---and down to 1.01 GFLOPS at 4 MB (\texttt{1024x1024x1024}). While 128 KB remains well below the 18 MB L2 cache, it exceeds the per-core L1 data cache regime, exposing the \texttt{i -> j -> k} access pattern: adjacent inner-loop iterations read \texttt{weights[k * N + j]} with stride $N$, harming spatial locality and SIMD vectorization. Conversely, the backward \texttt{dX} loop (\texttt{i -> k -> j}) advances \texttt{j} contiguously and reaches 5.12 GFLOPS on \texttt{64x256x128}, isolating memory stride as the primary throughput limiter.
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.90\linewidth]{cache_cliff.png}
+\caption{Dense-layer throughput versus weight-matrix footprint across \texttt{-O0} and \texttt{-O3 -march=native}.}
+\end{figure}
+
+\section{End-to-End Workload Comparison (C Engine vs. PyTorch)}
+On a $784 \to 256 \to 128 \to 10$ MLP (batch size 64, 1,000 measured steps), PyTorch's OpenBLAS/oneDNN backend outperforms the unblocked C engine by 23.8$\times$ (1 thread) and 24.9$\times$ (default threads):
+
+\begin{table}[H]\centering\small
+\begin{tabular}{@{}lrrrr@{}}\toprule
+\textbf{Runtime} & \textbf{Total Time} & \textbf{Median / Step} & \textbf{P95 / Step} & \textbf{Throughput} \\\midrule
+C11 engine (\texttt{-O3 -march=native}) & 25.170 s & 24.990 ms & 26.921 ms & 2,543 samples/s \\
+PyTorch (1 CPU thread) & 1.068 s & 1.048 ms & 1.221 ms & 59,899 samples/s \\
+PyTorch (default threads) & 1.022 s & 1.005 ms & 1.114 ms & 62,645 samples/s \\
+\bottomrule\end{tabular}
+\caption{End-to-end CPU training benchmark ($784 \to 256 \to 128 \to 10$, batch size 64).}
+\end{table}
+
+Component accounting assigns roughly 20.54 ms to Layer 1 GEMM, 3.31 ms to Layer 2 GEMM, and 0.35 ms to Layer 3 GEMM---approximately 24.2 ms, or 97\% of the 24.990 ms step. Activations, loss, and SGD updates consume under 0.80 ms ($\sim$3\%). Default-thread PyTorch improves over single-threaded PyTorch by only 4\% (1.048 ms to 1.005 ms) because batch size 64 leaves modest per-thread matrix work relative to thread-pool synchronization overhead.
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.84\linewidth]{e2e_breakdown.png}
+\caption{Per-step C component breakdown alongside PyTorch whole-step medians.}
+\end{figure}
+
+\section{Engineering Conclusions}
+\begin{enumerate}\setlength{\itemsep}{2pt}
+\item \textbf{Auto-vectorization favors flat 1D buffers:} Contiguous update loops give GCC a direct SIMD target, reaching 87.96 GB/s on \texttt{sgd\_update} and 61.30 GB/s on \texttt{relu\_forward} without manual intrinsics.
+\item \textbf{Memory stride outweighs nominal FLOP count:} Strided weight reads in \texttt{forward\_pass} cause a 56\% throughput drop between 16 KB and 128 KB weights, whereas unit-stride \texttt{j} traversal in \texttt{dX} sustains 5.12 GFLOPS on the same dimensions.
+\item \textbf{Profile before optimizing:} Because dense GEMMs consume $\sim$97\% of end-to-end runtime, cache blocking (tiling) or GPU kernel offloading directly targets the dominant cost, whereas optimizing elementwise kernels cannot close the gap.
+\end{enumerate}
+\end{document}

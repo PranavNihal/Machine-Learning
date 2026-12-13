@@ -1,22 +1,29 @@
 # C-Neural-Network-Engine
 
-A lightweight, modular, zero-dependency neural network engine written purely in C11. Built from first principles, this project implements low-level tensor operations, automatic parameter initialization, multi-layer forward/backward execution passes, and first-order optimization routines without relying on high-level matrix libraries.
+A lightweight, modular, zero-dependency neural network engine written purely in C11. Built from first principles, this project implements flat 1D row-major tensor operations, He-uniform parameter initialization, multi-layer forward/backward propagation, numerically stable activations, and first-order SGD optimization without external BLAS or linear algebra libraries.
+
+[Benchmark Report (PDF)](docs/benchmark_report.pdf)
 
 ---
 
 ## Engine Architecture
 
-The codebase is structured around a modular Unix-style core, separating base mathematical routines, neural network layer mechanics, non-linear activation transformations, loss metric computations, and gradient-based optimization algorithms.
+The codebase separates low-level linear algebra routines, layer execution mechanics, non-linear activations, objective functions, gradient updates, and reproducible benchmark harnesses:
 
 ```text
-nn_engine/
+.
 ├── include/
-│   └── matrix.h           # Central API header & data structures
+│   └── matrix.h           # Central API header & DenseLayer data structure
 ├── src/
-│   ├── math_ops.c         # Flat 1D array linear algebra & dynamic matrix creation
-│   ├── dense.c            # Fully-connected layer forward/backward passes & weight init
-│   ├── activations.c      # Stable activation functions (ReLU, Sigmoid, Max-Subtracted Softmax)
-│   ├── loss.c             # Objective loss functions & gradient calculations (MSE, Cross-Entropy)
-│   └── sgd.c              # Stochastic Gradient Descent parameter update mechanics
-├── main.c                 # Driver program & end-to-end integration test pass
+│   ├── activation.c       # Forward/backward activations (ReLU, Sigmoid, Max-Subtracted Softmax)
+│   ├── dense.c            # Fully-connected layer forward/backward passes & He-uniform init
+│   ├── loss.c             # Loss metrics & fused gradients (MSE, Cross-Entropy)
+│   ├── math_ops.c         # Flat 1D array linear algebra & heap matrix management
+│   └── sgd.c              # Stochastic Gradient Descent parameter update routines
+├── benchmarks/
+│   ├── bench_kernels.c    # High-resolution microbenchmarks (GFLOPS & memory bandwidth)
+│   ├── bench_e2e.c        # End-to-end MLP training step latency & throughput benchmark
+│   └── bench_pytorch.py   # Single-threaded and multi-threaded PyTorch baseline comparison
+├── main.c                 # Driver program & smoke test
+├── LICENSE
 └── README.md
