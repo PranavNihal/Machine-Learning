@@ -4,6 +4,8 @@ A lightweight, modular, zero-dependency neural network engine written purely in 
 
 [Benchmark Report (PDF)](docs/benchmark_report.pdf)
 
+https://ciel.hashnode.dev/benchmarking-a-zero-dependency-c11-neural-network-engine-against-pytorch
+
 ## Benchmark Highlights
 
 The included CPU benchmarks cover dense-layer throughput, elementwise kernels, numerical parity, and end-to-end MLP training. On the Intel Core Ultra 9 185H testbed, the C11 engine measured 24.990 ms per training step for a 784 → 256 → 128 → 10 MLP (batch 64); PyTorch measured 1.048 ms with one thread and 1.005 ms with default threading. Dense GEMMs account for about 97% of the C step time. Optimized contiguous SGD updates reached 87.96 GB/s effective bandwidth. See the report for methodology, testbed details, and full results.
