@@ -4,7 +4,7 @@ A lightweight, modular, zero-dependency neural network engine written purely in 
 
 [Benchmark Report (PDF)](docs/benchmark_report.pdf)
 
-https://ciel.hashnode.dev/benchmarking-a-zero-dependency-c11-neural-network-engine-against-pytorch
+[Benchmarking Report - Hashnode] (https://ciel.hashnode.dev/benchmarking-a-zero-dependency-c11-neural-network-engine-against-pytorch)
 
 ## Benchmark Highlights
 
